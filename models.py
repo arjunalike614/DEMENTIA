@@ -29,12 +29,34 @@ from cycler import cycler
 from concretedropout.tensorflow import ConcreteDenseDropout, get_weight_regularizer, get_dropout_regularizer
 from transformers import logging
 from adjustText import adjust_text
+from tensorflow.keras.layers import Layer, LayerNormalization, MultiHeadAttention, Dropout, Add
+import tensorflow as tf
 
 logging.set_verbosity_error()
 
 
 def scaled_sigmoid(x: tf.Tensor) -> tf.Tensor:
     return tf.multiply(tf.sigmoid(x), 30)
+ # Paste this helper class right after your imports
+class TransformerEncoder(Layer):
+    def __init__(self, embed_dim, num_heads, ff_dim, rate=0.1, **kwargs):
+        super(TransformerEncoder, self).__init__(**kwargs)
+        self.att = MultiHeadAttention(num_heads=num_heads, key_dim=embed_dim)
+        self.ffn = tf.keras.Sequential(
+            [Dense(ff_dim, activation="relu"), Dense(embed_dim),]
+        )
+        self.layernorm1 = LayerNormalization(epsilon=1e-6)
+        self.layernorm2 = LayerNormalization(epsilon=1e-6)
+        self.dropout1 = Dropout(rate)
+        self.dropout2 = Dropout(rate)
+
+    def call(self, inputs, training=False):
+        attn_output = self.att(inputs, inputs)
+        attn_output = self.dropout1(attn_output, training=training)
+        out1 = self.layernorm1(inputs + attn_output)
+        ffn_output = self.ffn(out1)
+        ffn_output = self.dropout2(ffn_output, training=training)
+        return self.layernorm2(out1 + ffn_output)
 
 
 class DementiaDetectionModel:
@@ -281,7 +303,11 @@ class DementiaDetectionModel:
                    dpi=600, expand_nested=False)
         return model
 
-    def model_train_evaluate(self, fit: bool = True):
+ 
+
+   
+
+def model_train_evaluate(self, fit: bool = True):
         """
         模型训练与评估
         :param fit: 是否进行训练
